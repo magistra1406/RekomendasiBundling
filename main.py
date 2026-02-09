@@ -1,7 +1,7 @@
 """
 Main Entry Point
 Aplikasi Streamlit untuk Product Bundling System
-(Versi aman untuk Streamlit Community Cloud)
+(Versi FINAL – Aman untuk Streamlit Community Cloud)
 """
 
 import streamlit as st
@@ -10,14 +10,17 @@ from config import APP_TITLE, APP_SUBTITLE, PAGE_ICON
 
 # ==================== PAGE CONFIG ====================
 st.set_page_config(
-    layout="wide",
     page_title=APP_TITLE,
-    page_icon=PAGE_ICON
+    page_icon=PAGE_ICON,
+    layout="wide"
 )
+
+# DEBUG PENANDA START (PENTING UNTUK CLOUD)
+st.write("✅ Streamlit started successfully")
 
 
 # ==================== SESSION STATE ====================
-from modules.session import initialize_session_state
+from modules import initialize_session_state
 initialize_session_state()
 
 
@@ -26,7 +29,7 @@ from components.sidebar import render_sidebar
 uploaded_file = render_sidebar()
 
 
-# ==================== MAIN CONTENT ====================
+# ==================== MAIN HEADER ====================
 st.title(f"{PAGE_ICON} {APP_TITLE}")
 st.write(f"**{APP_SUBTITLE}**")
 st.markdown("---")
@@ -34,8 +37,7 @@ st.markdown("---")
 
 # ==================== TAHAP 1: FP-GROWTH ====================
 st.header("📦 TAHAP 1: Generate Bundling dengan FP-Growth")
-st.write("**Langkah:** Analisis Pasangan Kategori → Klasifikasi Fast/Slow → Generate Bundling")
-st.info("💡 Tahap ini akan generate bundling yang memenuhi minimum support & confidence")
+st.write("Analisis pasangan kategori → klasifikasi produk → generate bundling")
 
 with st.expander("⚙️ Pengaturan FP-Growth", expanded=True):
     from components.fpgrowth_config import render_fpgrowth_config
@@ -44,17 +46,20 @@ with st.expander("⚙️ Pengaturan FP-Growth", expanded=True):
 st.markdown("---")
 
 if uploaded_file:
-    st.success("✅ File sudah diunggah - Siap generate bundling!")
+    st.success("✅ File berhasil diupload")
 else:
-    st.warning("❌ Belum ada file - Upload file terlebih dahulu")
+    st.warning("❌ Silakan upload file terlebih dahulu")
 
 can_run_fpgrowth = uploaded_file is not None
 
 
-# ==================== BUTTON FP-GROWTH ====================
-if st.button("🚀 GENERATE BUNDLING (FP-Growth)", type="primary", disabled=not can_run_fpgrowth):
-
-    # 🔥 LAZY IMPORT (KRUSIAL UNTUK STREAMLIT CLOUD)
+# ==================== RUN FP-GROWTH ====================
+if st.button(
+    "🚀 GENERATE BUNDLING (FP-Growth)",
+    type="primary",
+    disabled=not can_run_fpgrowth
+):
+    # 🔥 LAZY IMPORT (WAJIB UNTUK STREAMLIT CLOUD)
     from modules.data_loader import load_dataset
     from modules.bundling import (
         analyze_category_pairs,
@@ -67,12 +72,10 @@ if st.button("🚀 GENERATE BUNDLING (FP-Growth)", type="primary", disabled=not 
     df = load_dataset(uploaded_file)
 
     if df is None:
-        st.error("❌ Gagal membaca dataset")
+        st.error("❌ Dataset gagal dibaca")
         st.stop()
 
-    st.session_state.df = df
-
-    with st.spinner("⏳ Memproses FP-Growth untuk generate bundling..."):
+    with st.spinner("⏳ Memproses FP-Growth..."):
         cat_pairs, _ = analyze_category_pairs(
             df,
             min_support=fpgrowth_params["min_support_cat"],
@@ -102,6 +105,7 @@ if st.button("🚀 GENERATE BUNDLING (FP-Growth)", type="primary", disabled=not 
             st.error("❌ Tidak ada bundling yang dihasilkan")
             st.stop()
 
+        # SIMPAN KE SESSION
         st.session_state.df_bundles_catfirst = df_bundles
         st.session_state.cat_pairs = cat_pairs
         st.session_state.product_stats = stats
@@ -114,15 +118,15 @@ if st.button("🚀 GENERATE BUNDLING (FP-Growth)", type="primary", disabled=not 
 
 
 # ==================== HASIL FP-GROWTH ====================
-if st.session_state.fpgrowth_done:
+if st.session_state.get("fpgrowth_done"):
     st.markdown("---")
-    st.subheader("📊 Hasil Bundling dari FP-Growth")
+    st.subheader("📊 Hasil Bundling FP-Growth")
 
     df_bundles = st.session_state.df_bundles_catfirst
     cat_pairs = st.session_state.cat_pairs
 
     col1, col2, col3 = st.columns(3)
-    col1.metric("🔥 Total Bundling", f"{len(df_bundles):,}")
+    col1.metric("🔥 Total Bundling", len(df_bundles))
     col2.metric("📦 Pasangan Kategori", len(cat_pairs))
     col3.metric(
         "🏷️ Produk Terlibat",
@@ -153,12 +157,12 @@ if st.session_state.fpgrowth_done:
     create_download_button(
         df_bundles,
         "bundling_fpgrowth_all.csv",
-        "⬇️ Download Semua Bundling (Belum Ranking)"
+        "⬇️ Download Hasil FP-Growth"
     )
 
 
 # ==================== TAHAP 2: TOPSIS ====================
-if st.session_state.fpgrowth_done:
+if st.session_state.get("fpgrowth_done"):
     st.markdown("---")
     st.header("🏆 TAHAP 2: Ranking Bundling (AHP + TOPSIS)")
 
@@ -175,11 +179,11 @@ if st.session_state.fpgrowth_done:
             st.rerun()
 
     with col2:
-        if st.button("✏️ Input Manual Pairwise AHP"):
+        if st.button("✏️ Input Manual AHP"):
             st.session_state.show_manual_bundling = not st.session_state.show_manual_bundling
             st.rerun()
 
-    if st.session_state.show_manual_bundling:
+    if st.session_state.get("show_manual_bundling"):
         from modules.ahp import (
             create_pairwise_matrix_ui,
             calculate_ahp_weights,
@@ -194,7 +198,7 @@ if st.session_state.fpgrowth_done:
             st.session_state.cr_bundling = cr
             st.rerun()
 
-    if st.session_state.ahp_weights_bundling is not None:
+    if st.session_state.get("ahp_weights_bundling") is not None:
         from modules.ahp import display_ahp_weights
         display_ahp_weights(
             st.session_state.ahp_weights_bundling,
@@ -202,10 +206,11 @@ if st.session_state.fpgrowth_done:
             st.session_state.get("cr_bundling")
         )
 
-    can_run_topsis = st.session_state.ahp_weights_bundling is not None
-
-    if st.button("🏆 JALANKAN RANKING (TOPSIS)", type="primary", disabled=not can_run_topsis):
-
+    if st.button(
+        "🏆 JALANKAN RANKING (TOPSIS)",
+        type="primary",
+        disabled=st.session_state.get("ahp_weights_bundling") is None
+    ):
         from modules.topsis import apply_topsis_ranking, diversify_top_results
 
         with st.spinner("⏳ Menjalankan TOPSIS..."):
@@ -228,12 +233,12 @@ if st.session_state.fpgrowth_done:
 
 
 # ==================== HASIL TOPSIS ====================
-if st.session_state.topsis_done:
+if st.session_state.get("topsis_done"):
     st.markdown("---")
     st.subheader("🏆 Top Rekomendasi Bundling")
 
-    from config import DISPLAY_COLS_RANKED
     df_final = st.session_state.df_bundles_ranked
+    from config import DISPLAY_COLS_RANKED
 
     st.dataframe(
         df_final[DISPLAY_COLS_RANKED].head(20),
